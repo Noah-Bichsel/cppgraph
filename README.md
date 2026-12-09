@@ -1,16 +1,57 @@
-# cppgraph
+<p align="center">
+  <img src="cppgraph/web/icon.svg" width="88" alt="cppgraph logo">
+</p>
 
-See how a C++ project is connected: which files include which, who inherits from whom, what owns what,
-where a forward declaration stands in for an `#include`, and which modules link each other. It is a
-desktop app with a graph look and a terminal look, plus a real terminal version, and everything
-updates live while you edit and build.
+<h1 align="center">cppgraph</h1>
+
+<p align="center">
+  <b>See how your C++ project is connected.</b><br>
+  Includes, inheritance, ownership, forward declarations and CMake links as a live graph,<br>
+  in a desktop app or right in your terminal.
+</p>
+
+<p align="center">
+  <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white">
+  <img alt="Linux" src="https://img.shields.io/badge/platform-Linux-0b0f16?logo=linux&logoColor=white">
+  <img alt="No pip dependencies" src="https://img.shields.io/badge/pip%20dependencies-none-2ea043">
+  <img alt="Claude built in" src="https://img.shields.io/badge/Claude-built%20in-d97757?logo=anthropic&logoColor=white">
+</p>
+
+<p align="center">
+  <a href="#run-it">Run it</a> ·
+  <a href="#three-views">Views</a> ·
+  <a href="#in-the-terminal">Terminal</a> ·
+  <a href="#claude">Claude</a> ·
+  <a href="#the-app">Keys and menus</a>
+</p>
+
+<p align="center">
+  <img src="docs/images/types.png" alt="cppgraph showing the class hierarchy of a game engine" width="100%">
+</p>
+
+## Why
+
+In a C++ project, a one-line change to a header can rebuild half the code, a class can depend on
+another through a member three files away, and a module can link a library it never uses.
+cppgraph reads your sources and CMake files and draws all of it, so you can see:
+
+- **who includes what**, and how many `.cpp` files a header drags into every rebuild;
+- **who inherits from, owns or points to whom**, with the file and line behind every line on the graph;
+- **how your CMake targets depend on each other**, including links nothing uses and includes nothing links;
+- **problems worth fixing**: include cycles, missing include guards, includes that are never used,
+  redundant forward declarations.
+
+It updates live while you edit and build, opens any node in your editor at the right line, and
+has [Claude](#claude) built in to explain what you are looking at.
 
 Needs Python 3.10+. The desktop window uses GTK 3 and WebKit2GTK 4.1 through PyGObject (on Arch/CachyOS:
 `python-gobject webkit2gtk-4.1`). Without them `cppgraph` falls back to a browser app window.
+The screenshots show [Phoenix Engine](https://github.com/Noah-Bichsel/Phoenix-Engine).
 
 ## Run it
 
 ```sh
+git clone https://github.com/Noah-Bichsel/cppgraph.git && cd cppgraph
 ./cppgraph-run install                     # once: adds cppgraph to the app launcher (and ~/.local/bin)
 cppgraph                                   # the terminal version of the project you are in
 cppgraph ~/Dev/MyEngine                    # the terminal version of that project
@@ -33,23 +74,20 @@ There is one app process: running `cppgraph app <path>` again opens another wind
 entries: **cppgraph** (the app, with "New Window" and "Terminal Version" in its right-click menu) and
 **cppgraph (terminal)**. `cppgraph uninstall` removes them.
 
-## The app
-
-- **Graph / Terminal** switch (top bar or `Ctrl+T`): the terminal look draws the same character
-  graph as the terminal version, with crisp box-drawing lines, inside the app.
-- **Ctrl+right-click** or **Ctrl+click** a node: open it in your editor at the right line.
-- **Right-click**: menu for the node (open, focus, only what it depends on / what depends on it,
-  copy path, show in file manager, open in the terminal version) or for the background.
-- Menu bar: File (Open Project `Ctrl+O`, Open Recent, New Window `Ctrl+Shift+N`, Open Terminal
-  Version `Ctrl+Shift+T`), View (`Ctrl+1/2/3`, zoom, `F11`), Go (search `Ctrl+F`, back/forward
-  `Alt+←/→`, focus), Node (`Ctrl+E` open, `Ctrl+Shift+C` copy path), Tools (`F5` rescan, `Ctrl+,`
-  choose editor), Help (`F1` all shortcuts).
-- Single keys work too: `1 2 3` views, `/` search, arrows walk, `Enter` focus, `Esc` back, `?` shortcuts.
-- Drag the edge of the sidebar, the details panel or the Claude panel to resize it; double-click
-  the edge to reset. Widths are remembered across runs.
-- Your view, filters, look and theme are remembered per project (`~/.config/cppgraph/`).
-
 ## Three views
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/modules.png" alt="Modules view"></td>
+    <td width="50%"><img src="docs/images/files-focus.png" alt="Files view focused on one header"></td>
+  </tr>
+  <tr>
+    <td><b>Modules</b>: CMake targets and how they include and link each other. Orange lines are
+    links with no header included.</td>
+    <td><b>Files</b> in focus mode: only what <code>Scene.h</code> touches. The panel shows how many
+    <code>.cpp</code> files recompile when you edit it.</td>
+  </tr>
+</table>
 
 | View    | Nodes                         | Connections |
 |---------|-------------------------------|-------------|
@@ -67,6 +105,25 @@ Every connection kind has its own colour, line style and arrow end, in the app a
 ══════▼  links only          red     part of an include cycle
 ```
 
+## In the terminal
+
+`cppgraph` on its own opens the terminal version: the same graph, drawn with box-drawing
+characters, with mouse support, search, focus mode and the details panel.
+
+<p align="center">
+  <img src="docs/images/terminal-version.png" alt="The cppgraph terminal version" width="100%">
+</p>
+
+The app has the same look one click away (**Terminal** in the top bar, or `Ctrl+T`), and a light
+theme:
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/terminal-look.png" alt="Terminal look inside the app"></td>
+    <td width="50%"><img src="docs/images/light.png" alt="Light theme, focused on one class"></td>
+  </tr>
+</table>
+
 ## Live updates
 
 A watcher polls the project (0.4 s) and only re-parses files that changed. It also watches
@@ -75,6 +132,22 @@ Changed nodes flash briefly. If a save leaves a file half-written, the last good
 
 For exact include paths, configure with `-DCMAKE_EXPORT_COMPILE_COMMANDS=ON`. It is found
 automatically in `build*/`, `cmake-build-*/` or `out/`; otherwise pass `-B <dir>`.
+
+## The app
+
+- **Graph / Terminal** switch (top bar or `Ctrl+T`): the terminal look draws the same character
+  graph as the terminal version, with crisp box-drawing lines, inside the app.
+- **Ctrl+right-click** or **Ctrl+click** a node: open it in your editor at the right line.
+- **Right-click**: menu for the node (open, focus, only what it depends on / what depends on it,
+  copy path, show in file manager, open in the terminal version) or for the background.
+- Menu bar: File (Open Project `Ctrl+O`, Open Recent, New Window `Ctrl+Shift+N`, Open Terminal
+  Version `Ctrl+Shift+T`), View (`Ctrl+1/2/3`, zoom, `F11`), Go (search `Ctrl+F`, back/forward
+  `Alt+←/→`, focus), Node (`Ctrl+E` open, `Ctrl+Shift+C` copy path), Tools (`F5` rescan, `Ctrl+,`
+  choose editor), Help (`F1` all shortcuts).
+- Single keys work too: `1 2 3` views, `/` search, arrows walk, `Enter` focus, `Esc` back, `?` shortcuts.
+- Drag the edge of the sidebar, the details panel or the Claude panel to resize it; double-click
+  the edge to reset. Widths are remembered across runs.
+- Your view, filters, look and theme are remembered per project (`~/.config/cppgraph/`).
 
 ## Terminal version keys
 
@@ -116,6 +189,10 @@ console.anthropic.com → API keys into the panel (or `cppgraph assistant key`).
 the system keyring (Secret Service), or in a 0600 file if no keyring runs; `ANTHROPIC_API_KEY` and
 an `ant auth login` sign-in also work. The key never reaches the web page: the conversation runs
 in cppgraph's Python process.
+
+<p align="center">
+  <img src="docs/images/claude-settings.png" alt="Claude settings: model, effort and spending limits" width="85%">
+</p>
 
 Limits (Claude ▸ Settings and Limits, Ctrl+Shift+L, or `cppgraph assistant limits`):
 
