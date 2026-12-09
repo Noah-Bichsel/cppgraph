@@ -269,7 +269,66 @@ def _norm_rel(root: str, cdir: str, p: str) -> str:
         ap = os.path.normpath(p)
     else:
         ap = os.path.normpath(os.path.join(root, cdir, p))
-    return os.path.relpath(ap, root).replace(os.sep, "/")
+    try:
+        return os.path.relpath(ap, root).replace(os.sep, "/")
+    except ValueError:  # Windows: on another drive
+        return ap.replace(os.sep, "/")
+
+
+def path_key(p: str) -> str:
+    """A path as a dictionary key: normalised, and case-folded where the file system ignores case (Windows)."""
+    return os.path.normcase(os.path.normpath(p))
+
+
+def _inside(path: str, root: str) -> bool:
+    return os.path.normcase(path).startswith(os.path.normcase(root.rstrip(os.sep)) + os.sep)
+
+
+def _split_windows(cmd: str) -> list[str]:
+    """Split a command line the way Windows programs do: quotes group, backslashes stay as they are."""
+    out, cur, quoted, has = [], [], False, False
+    i, n = 0, len(cmd)
+    while i < n:
+        c = cmd[i]
+        if c == "\\":
+            j = i
+            while j < n and cmd[j] == "\\":
+                j += 1
+            if j < n and cmd[j] == '"':  # backslashes before a quote: halve them, odd count escapes it
+                cur.append("\\" * ((j - i) // 2))
+                if (j - i) % 2:
+                    cur.append('"')
+                    i = j + 1
+                else:
+                    i = j
+                has = True
+                continue
+            cur.append(cmd[i:j])
+            i = j
+            continue
+        if c == '"':
+            quoted = not quoted
+            has = True
+        elif c in " \t" and not quoted:
+            if cur or has:
+                out.append("".join(cur))
+            cur, has = [], False
+        else:
+            cur.append(c)
+        i += 1
+    if cur or has:
+        out.append("".join(cur))
+    return out
+
+
+def split_command(cmd: str) -> list[str]:
+    """Split a compile command from compile_commands.json. Windows commands keep their backslashes."""
+    if os.name == "nt" or re.match(r'\s*"?[A-Za-z]:\\', cmd) or re.search(r"(^|[\\/\s])cl(\.exe)?\s", cmd):
+        return _split_windows(cmd)
+    try:
+        return shlex.split(cmd)
+    except ValueError:
+        return cmd.split()
 
 
 # ---------------------------------------------------------------------------
@@ -309,12 +368,12 @@ def _flags_include_dirs(args: list[str], directory: str) -> list[str]:
     while i < n:
         a = args[i]
         val = None
-        for flag in ("-I", "-isystem", "-iquote", "-idirafter", "/I", "-external:I", "/external:I"):
+        for flag in ("-I", "-isystem", "-iquote", "-idirafter", "/I", "-external:I", "/external:I", "-imsvc", "/imsvc"):
             if a == flag and i + 1 < n:
                 val = args[i + 1]
                 i += 1
                 break
-            if a.startswith(flag) and len(a) > len(flag) and flag in ("-I", "/I", "-isystem", "-iquote"):
+            if a.startswith(flag) and len(a) > len(flag) and flag != "-idirafter":
                 val = a[len(flag):]
                 break
         if val is not None:
@@ -420,16 +479,13 @@ class Project:
             if not os.path.isabs(f):
                 f = os.path.join(directory, f)
             f = os.path.realpath(f)
-            if not f.startswith(self.root + os.sep):
+            if not _inside(f, self.root):
                 continue
             rel = os.path.relpath(f, self.root).replace(os.sep, "/")
             if "arguments" in entry:
                 args = entry["arguments"]
             else:
-                try:
-                    args = shlex.split(entry.get("command", ""))
-                except ValueError:
-                    args = entry.get("command", "").split()
+                args = split_command(entry.get("command", ""))
             dirs = _flags_include_dirs(args, directory)
             self.tu_dirs[rel] = dirs
             self.tus.add(rel)
@@ -530,8 +586,8 @@ class _Resolver:
     def __init__(self, project: Project):
         self.p = project
         self.root = project.root
-        self.project_abs = {os.path.join(self.root, rel): rel for rel in project.files}
-        self.vendor_abs = {os.path.join(self.root, rel): lib for rel, lib in project.vendor_files.items()}
+        self.project_abs = {path_key(os.path.join(self.root, rel)): rel for rel in project.files}
+        self.vendor_abs = {path_key(os.path.join(self.root, rel)): lib for rel, lib in project.vendor_files.items()}
         self.isfile_cache: dict[str, bool] = {}
         tail: dict[str, list[str]] = defaultdict(list)
         tail_lower: dict[str, list[str]] = defaultdict(list)
@@ -595,14 +651,15 @@ class _Resolver:
                 continue
             seen.add(d)
             p = os.path.normpath(os.path.join(d, spec_n))
-            hit = self.project_abs.get(p)
+            k = path_key(p)
+            hit = self.project_abs.get(k)
             if hit is not None:
                 return "file", hit, set()
-            vend = self.vendor_abs.get(p)
+            vend = self.vendor_abs.get(k)
             if vend is not None:
                 return "lib", vend, set()
             if self.isfile(p):
-                if p.startswith(self.root + os.sep) and "/_deps/" not in p.replace(os.sep, "/"):
+                if _inside(p, self.root) and "/_deps/" not in p.replace(os.sep, "/"):
                     relp = os.path.relpath(p, self.root).replace(os.sep, "/")
                     return "lib", lib_name_for(relp) if "/" in spec_n else lib_name_for(spec_n), set()
                 return "lib", lib_name_for(spec_n), set()

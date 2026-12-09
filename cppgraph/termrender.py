@@ -10,6 +10,7 @@ connection kind has its own line style, colour and end glyphs.
 from __future__ import annotations
 
 import os
+import sys
 from collections import defaultdict
 
 from .graph import EDGE_KINDS, group_colors, layout_edges, order_hint, view_graph
@@ -406,6 +407,11 @@ def supports_truecolor() -> bool:
     ct = os.environ.get("COLORTERM", "").lower()
     if ct in ("truecolor", "24bit"):
         return True
+    if os.environ.get("WT_SESSION") or os.environ.get("TERM_PROGRAM", "").lower() in (
+            "iterm.app", "wezterm", "vscode", "ghostty", "hyper", "tabby", "warpterminal"):
+        return True  # Windows Terminal, iTerm2, VS Code's terminal...
+    if os.name == "nt":  # a Windows 10+ console with VT on handles 24-bit colour
+        return sys.getwindowsversion().build >= 14931
     term = os.environ.get("TERM", "")
     return any(t in term for t in ("kitty", "alacritty", "wezterm", "foot", "ghostty", "direct", "iterm"))
 

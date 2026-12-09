@@ -3,7 +3,8 @@
 Every app window and terminal version writes a small JSON file with its project, view and
 selection. `cppgraph mcp` reads the most recent one, and can drop a command (select / focus a
 node) into a window's inbox file, which the window picks up within a fraction of a second.
-Files live in $XDG_RUNTIME_DIR (private to the user, cleared on logout).
+Files live in $XDG_RUNTIME_DIR (private to the user, cleared on logout), or in cppgraph's cache
+folder where there is none (macOS, Windows).
 """
 
 from __future__ import annotations
@@ -13,9 +14,10 @@ import os
 import threading
 import time
 
-_BASE = os.environ.get("XDG_RUNTIME_DIR") or os.path.join(
-    os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "cppgraph")
-LIVE_DIR = os.path.join(_BASE, "cppgraph-live") if os.environ.get("XDG_RUNTIME_DIR") else os.path.join(_BASE, "live")
+from . import system
+
+LIVE_DIR = (os.path.join(os.environ["XDG_RUNTIME_DIR"], "cppgraph-live") if os.environ.get("XDG_RUNTIME_DIR")
+            else os.path.join(system.CACHE_DIR, "live"))
 _counter = 0
 _counter_lock = threading.Lock()
 
@@ -30,17 +32,11 @@ def _write(path: str, data):
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w", encoding="utf-8") as fh:
         json.dump(data, fh)
-    os.replace(tmp, path)
+    system.replace_file(tmp, path)
 
 
 def _alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-        return True
-    except ProcessLookupError:
-        return False
-    except PermissionError:
-        return True
+    return system.pid_alive(pid)
 
 
 class LiveSession:

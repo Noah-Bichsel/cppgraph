@@ -3,9 +3,9 @@
 The conversation runs here, in Python, so the API key never reaches the web page and every request
 is checked against the user's limits before it is sent:
 
-* the key is kept in the system keyring (Secret Service: KWallet / GNOME Keyring) through
-  `secret-tool`, or in a 0600 file when no keyring is running; ANTHROPIC_API_KEY and an
-  `ant auth login` profile also work;
+* the key is kept in the system's password store (Secret Service on Linux, the Keychain on macOS,
+  Credential Manager on Windows; see keystore.py), or in a private file when there is none;
+  ANTHROPIC_API_KEY and an `ant auth login` profile also work;
 * every request is logged with its token counts and an estimated cost (list prices), and daily,
   monthly and per-message budgets block (or only warn) once they are used up;
 * Claude gets cppgraph's own tools: what the user selected, every connection of a node with the
@@ -19,12 +19,10 @@ import datetime as _dt
 import hashlib
 import json
 import os
-import shutil
-import subprocess
 import threading
 import time
 
-from . import claude, graph, system
+from . import claude, graph, keystore, system
 from .graph import VIEWS
 
 # ----------------------------------------------------------------------------- models & prices
@@ -71,7 +69,6 @@ LIMITS = {
 USAGE_FILE = os.path.join(system.CONFIG_DIR, "usage.jsonl")
 KEY_FILE = os.path.join(system.CONFIG_DIR, "anthropic-key")
 CHAT_DIR = os.path.join(system.CACHE_DIR, "chats")
-_SECRET_ATTRS = ["service", "cppgraph", "account", "anthropic-api-key"]
 
 
 def sdk_available() -> bool:
@@ -129,20 +126,8 @@ def update_config(changes: dict) -> dict:
 # ----------------------------------------------------------------------------- the API key
 
 
-def _secret_tool():
-    return shutil.which("secret-tool")
-
-
 def _keyring_get() -> str | None:
-    exe = _secret_tool()
-    if not exe:
-        return None
-    try:
-        r = subprocess.run([exe, "lookup", *_SECRET_ATTRS], capture_output=True, text=True, timeout=8)
-    except (OSError, subprocess.SubprocessError):
-        return None
-    key = r.stdout.strip()
-    return key if r.returncode == 0 and key else None
+    return keystore.get()
 
 
 def _file_get() -> str | None:
@@ -181,28 +166,19 @@ def get_key(refresh=False) -> tuple[str | None, str]:
 
 def key_info() -> dict:
     key, source = get_key()
-    where = {"keyring": "Saved in your system keyring", "file": f"Saved in {KEY_FILE} (only you can read it)",
+    where = {"keyring": f"Saved in your {keystore.name()}", "file": f"Saved in {KEY_FILE} (only you can read it)",
              "env": "From the ANTHROPIC_API_KEY environment variable",
              "profile": "From your `ant auth login` sign-in", "none": "Not set"}[source]
     hint = (key[:7] + "…" + key[-4:]) if key and len(key) > 16 else ""
     return {"configured": source != "none", "source": source, "where": where, "hint": hint,
-            "keyring": bool(_secret_tool())}
+            "keyring": keystore.available(), "store": keystore.name()}
 
 
 def save_key(key: str) -> dict:
     key = (key or "").strip()
     if not key.startswith("sk-ant-") or len(key) < 30 or any(c.isspace() for c in key):
         return {"ok": False, "error": "That doesn't look like an Anthropic API key (they start with sk-ant-)."}
-    stored = None
-    exe = _secret_tool()
-    if exe:
-        try:
-            r = subprocess.run([exe, "store", "--label=cppgraph: Anthropic API key", *_SECRET_ATTRS],
-                               input=key, capture_output=True, text=True, timeout=60)
-            if r.returncode == 0 and _keyring_get() == key:
-                stored = "keyring"
-        except (OSError, subprocess.SubprocessError):
-            pass
+    stored = "keyring" if keystore.set(key) else None
     if stored == "keyring":
         try:
             os.remove(KEY_FILE)
@@ -220,12 +196,7 @@ def save_key(key: str) -> dict:
 
 
 def remove_key() -> dict:
-    exe = _secret_tool()
-    if exe:
-        try:
-            subprocess.run([exe, "clear", *_SECRET_ATTRS], capture_output=True, timeout=8)
-        except (OSError, subprocess.SubprocessError):
-            pass
+    keystore.delete()
     try:
         os.remove(KEY_FILE)
     except OSError:
@@ -629,7 +600,7 @@ class Chat:
         with os.fdopen(fd, "w", encoding="utf-8") as fh:
             json.dump({"version": 1, "root": self.project.root, "messages": self.messages, "items": self.items,
                        "cost": self.cost, "last_ctx": self.last_ctx}, fh)
-        os.replace(tmp, self.path)
+        system.replace_file(tmp, self.path)
         self.loaded_mtime = self._mtime()
 
     # -- events ------------------------------------------------------------------------------

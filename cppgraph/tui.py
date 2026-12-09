@@ -7,24 +7,18 @@ same model, views and descriptions as the web app, rendered with
 
 from __future__ import annotations
 
-import codecs
 import os
 import re
-import select
-import shlex
-import signal
 import subprocess
 import sys
-import termios
 import textwrap
 import threading
 import time
-import tty
 
 from . import graph
 from .graph import EDGE_KINDS, NODE_KINDS, VIEW_KINDS, VIEW_TITLES, VIEWS
 from .project import Project
-from . import system
+from . import system, termio
 from .termrender import (AMBER, DIM, END_GLYPHS, FAINT, GLYPHS, GREEN, MUTED, RED, TEXT, E, W, Sgr, TermGraph,
                          hex_rgb, supports_truecolor)
 
@@ -40,78 +34,38 @@ SEV_ICON = {"error": "✖", "warning": "▲", "info": "●"}
 
 
 class Terminal:
+    """The terminal version's screen and keyboard: termio's backend plus input parsing."""
+
     def __init__(self):
-        self.fd = sys.stdin.fileno()
-        self.out = sys.stdout
-        self.decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
-        self.resized = False
-        self.saved = None
-        self.wake_r, self.wake_w = os.pipe()
+        self.io = termio.Terminal()
 
     def __enter__(self):
-        self.saved = termios.tcgetattr(self.fd)
-        tty.setraw(self.fd)
-        self.write("\x1b[?1049h\x1b[?25l\x1b[?7l\x1b[?1000h\x1b[?1002h\x1b[?1006h\x1b[?2004h\x1b[2J")
-        self.old_winch = signal.signal(signal.SIGWINCH, self._on_winch)
+        self.io.__enter__()
         return self
 
     def __exit__(self, *exc):
-        self.write("\x1b[?2004l\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?7h\x1b[0m\x1b[?25h\x1b[?1049l")
-        termios.tcsetattr(self.fd, termios.TCSADRAIN, self.saved)
-        signal.signal(signal.SIGWINCH, self.old_winch)
+        self.io.__exit__(*exc)
 
     def suspend(self):
-        self.write("\x1b[?2004l\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?7h\x1b[0m\x1b[?25h\x1b[?1049l")
-        termios.tcsetattr(self.fd, termios.TCSADRAIN, self.saved)
+        self.io.suspend()
 
     def resume(self):
-        tty.setraw(self.fd)
-        self.write("\x1b[?1049h\x1b[?25l\x1b[?7l\x1b[?1000h\x1b[?1002h\x1b[?1006h\x1b[?2004h\x1b[2J")
+        self.io.resume()
 
-    def _on_winch(self, *_):
-        self.resized = True
-        try:
-            os.write(self.wake_w, b"x")
-        except OSError:
-            pass
+    def wake(self):
+        self.io.wake()
 
     def write(self, s: str):
-        data = s.encode("utf-8", "replace")
-        while data:
-            try:
-                n = os.write(self.out.fileno(), data)
-                data = data[n:]
-            except InterruptedError:
-                continue
-            except BlockingIOError:
-                time.sleep(0.001)
+        self.io.write(s)
 
     def size(self):
-        try:
-            sz = os.get_terminal_size(self.out.fileno())
-            return max(40, sz.columns), max(12, sz.lines)
-        except OSError:
-            return 100, 30
+        return self.io.size()
 
     def read(self, timeout: float) -> list:
-        try:
-            r, _, _ = select.select([self.fd, self.wake_r], [], [], timeout)
-        except InterruptedError:
-            r = []
-        events = []
-        if self.wake_r in r:
-            os.read(self.wake_r, 64)
-        if self.fd in r:
-            data = os.read(self.fd, 8192)
-            text = self.decoder.decode(data)
-            # A lone ESC may be the start of a sequence: give it a moment.
-            if text.endswith("\x1b"):
-                r2, _, _ = select.select([self.fd], [], [], 0.03)
-                if r2:
-                    text += self.decoder.decode(os.read(self.fd, 8192))
-            events.extend(parse_input(text))
-        if self.resized:
-            self.resized = False
+        text = self.io.read_text(timeout)
+        events = parse_input(text) if text else []
+        if self.io.resized:
+            self.io.resized = False
             events.append(("resize",))
         return events
 
@@ -322,7 +276,7 @@ class TuiApp:
     def wake(self):
         if self.term is not None:
             try:
-                os.write(self.term.wake_w, b"c")
+                self.term.wake()
             except OSError:
                 pass
 

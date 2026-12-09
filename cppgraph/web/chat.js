@@ -290,7 +290,7 @@ const Chat = (() => {
       h("p", { class: "muted" }, "cppgraph talks to Claude with your own API key and bills your Anthropic account. You set the spending limits."),
       h("ol", { class: "steps" },
         h("li", {}, "Open ", h("a", { href: "https://console.anthropic.com/settings/keys", target: "_blank", rel: "noopener" }, "console.anthropic.com → API keys"), " and create a key."),
-        h("li", {}, "Paste it here. It is saved in your system keyring, never in the page.")),
+        h("li", {}, "Paste it here. It is saved in your system’s password store (Keychain, Credential Manager or keyring), never in the page.")),
       h("div", { class: "row" }, input, h("button", { class: "btn primary", onclick: save }, "Save")),
       status,
       h("p", { class: "muted small" }, "Already signed in with ", h("code", {}, "ant auth login"), " or set ", h("code", {}, "ANTHROPIC_API_KEY"), "? Restart cppgraph and it is used automatically."),

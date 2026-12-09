@@ -12,13 +12,15 @@
 
 <p align="center">
   <img alt="Python 3.10+" src="https://img.shields.io/badge/python-3.10%2B-3776AB?logo=python&logoColor=white">
-  <img alt="Linux" src="https://img.shields.io/badge/platform-Linux-0b0f16?logo=linux&logoColor=white">
+  <a href="https://github.com/Noah-Bichsel/cppgraph/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/Noah-Bichsel/cppgraph/actions/workflows/ci.yml/badge.svg"></a>
+  <img alt="Linux, macOS, Windows" src="https://img.shields.io/badge/platform-Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-0b0f16">
   <img alt="No pip dependencies" src="https://img.shields.io/badge/pip%20dependencies-none-2ea043">
   <img alt="Claude built in" src="https://img.shields.io/badge/Claude-built%20in-d97757?logo=anthropic&logoColor=white">
 </p>
 
 <p align="center">
   <a href="#run-it">Run it</a> ·
+  <a href="#platforms">Platforms</a> ·
   <a href="#three-views">Views</a> ·
   <a href="#in-the-terminal">Terminal</a> ·
   <a href="#claude">Claude</a> ·
@@ -44,15 +46,14 @@ cppgraph reads your sources and CMake files and draws all of it, so you can see:
 It updates live while you edit and build, opens any node in your editor at the right line, and
 has [Claude](#claude) built in to explain what you are looking at.
 
-Needs Python 3.10+. The desktop window uses GTK 3 and WebKit2GTK 4.1 through PyGObject (on Arch/CachyOS:
-`python-gobject webkit2gtk-4.1`). Without them `cppgraph` falls back to a browser app window.
-The screenshots show [Phoenix Engine](https://github.com/Noah-Bichsel/Phoenix-Engine).
+Runs on Linux, macOS and Windows with Python 3.10+ and nothing else to install
+([details](#platforms)). The screenshots show [Phoenix Engine](https://github.com/Noah-Bichsel/Phoenix-Engine).
 
 ## Run it
 
 ```sh
-git clone https://github.com/Noah-Bichsel/cppgraph.git && cd cppgraph
-./cppgraph-run install                     # once: adds cppgraph to the app launcher (and ~/.local/bin)
+pipx install git+https://github.com/Noah-Bichsel/cppgraph   # or: pip install --user git+https://…
+cppgraph install                           # once: adds cppgraph to the app launcher / Start Menu / Applications
 cppgraph                                   # the terminal version of the project you are in
 cppgraph ~/Dev/MyEngine                    # the terminal version of that project
 cppgraph app                               # the app window for the project you are in
@@ -65,14 +66,51 @@ cppgraph json --layout > graph.json
 cppgraph serve ~/Dev/MyEngine              # only the local server, open the URL in any browser
 ```
 
+Or run it straight from a clone, without installing: `git clone https://github.com/Noah-Bichsel/cppgraph`,
+then `./cppgraph-run` (Windows: `py cppgraph-run`) in place of `cppgraph`. On Linux,
+`./cppgraph-run install` also links it into `~/.local/bin`.
+
 `cppgraph` and `cppgraph app` work out the project from the folder you are in, also from a
 subfolder such as `src/` (they walk up to the git root or the outermost `CMakeLists.txt`). Outside
 a project, the terminal version lists your recent projects and the app shows its start screen.
 Piped into another program (`cppgraph | less`), `cppgraph` prints the graph instead.
 
-There is one app process: running `cppgraph app <path>` again opens another window in it. Launcher
-entries: **cppgraph** (the app, with "New Window" and "Terminal Version" in its right-click menu) and
-**cppgraph (terminal)**. `cppgraph uninstall` removes them.
+On Linux there is one app process: running `cppgraph app <path>` again opens another window in it.
+Launcher entries: **cppgraph** (the app, with "New Window" and "Terminal Version" in its right-click
+menu) and **cppgraph (terminal)**. `cppgraph uninstall` removes them.
+
+## Platforms
+
+| | Linux (any distro) | macOS | Windows 10 / 11 |
+|---|---|---|---|
+| App window | native GTK window, or a browser app window | Chrome / Edge / Brave app window, else your default browser | Edge (built in) or Chrome app window |
+| Terminal version | any terminal | Terminal, iTerm2, kitty, WezTerm, Ghostty… | Windows Terminal or the console |
+| `cppgraph install` | app menu entries, icon, `~/.local/bin/cppgraph` | `~/Applications/cppgraph.app` (Launchpad, Spotlight) | Start Menu shortcuts |
+| Claude API key kept in | Secret Service (KWallet, GNOME Keyring) | Keychain | Credential Manager |
+| Settings | `~/.config/cppgraph` | `~/Library/Application Support/cppgraph` | `%APPDATA%\cppgraph` |
+| Caches, chats | `~/.cache/cppgraph` | `~/Library/Caches/cppgraph` | `%LOCALAPPDATA%\cppgraph\Cache` |
+
+`$XDG_CONFIG_HOME` and `$XDG_CACHE_HOME` override the folders on every system. Outside Linux the app
+runs in a chromeless browser window and stops by itself a little after you close it.
+
+**Linux: the native window** uses GTK 3 and WebKit2GTK through PyGObject. Without them
+`cppgraph app` opens a browser app window instead, so this is optional:
+
+| Distro | Packages |
+|---|---|
+| Arch, CachyOS, Manjaro, EndeavourOS | `sudo pacman -S python-gobject webkit2gtk-4.1` |
+| Debian, Ubuntu, Mint, Pop!_OS | `sudo apt install python3-gi gir1.2-webkit2-4.1` |
+| Fedora | `sudo dnf install python3-gobject webkit2gtk4.1` |
+| openSUSE | `sudo zypper install python3-gobject typelib-1_0-WebKit2-4_1` |
+| Alpine | `sudo apk add py3-gobject3 webkit2gtk-4.1` |
+
+With pipx, install with `pipx install --system-site-packages …` so cppgraph can see the system's
+PyGObject. Clipboard copy uses `wl-copy`, `xclip` or `xsel` when present (and OSC 52 in the terminal
+otherwise).
+
+**C++ projects on Windows.** MSVC, clang-cl and MinGW compile databases all work (Ninja or Makefile
+generators write `compile_commands.json`; Visual Studio's own generator does not, so cppgraph then
+guesses include paths from the CMake files). Paths are matched without regard to case, as Windows does.
 
 ## Three views
 
@@ -147,7 +185,7 @@ automatically in `build*/`, `cmake-build-*/` or `out/`; otherwise pass `-B <dir>
 - Single keys work too: `1 2 3` views, `/` search, arrows walk, `Enter` focus, `Esc` back, `?` shortcuts.
 - Drag the edge of the sidebar, the details panel or the Claude panel to resize it; double-click
   the edge to reset. Widths are remembered across runs.
-- Your view, filters, look and theme are remembered per project (`~/.config/cppgraph/`).
+- Your view, filters, look and theme are remembered per project (in the [settings folder](#platforms)).
 
 ## Terminal version keys
 
@@ -164,11 +202,12 @@ drag the side panel's left border to resize it (double-click it to reset) · `?`
 
 The editor comes from **Choose Editor…** (`Ctrl+,` in the app), or `$CPPGRAPH_EDITOR`, for example
 `CPPGRAPH_EDITOR='code -g {file}:{line}'` or `CPPGRAPH_EDITOR='nvim +{line} {file}'`. Otherwise
-it picks the first of CLion, VS Code, VSCodium, Rider, Zed, Sublime Text, Kate, KDevelop, Qt Creator,
-then `xdg-open`. A terminal editor (vim, nvim, helix…) takes over the terminal version and gives it
+it picks the first of CLion, VS Code, Cursor, VSCodium, Rider, Visual Studio, Xcode, Zed, Sublime Text,
+Kate, KDevelop, Qt Creator and Notepad++ (found on `PATH` or where they usually install, such as JetBrains
+Toolbox), then the system's default app for the file. A terminal editor (vim, nvim, helix…) takes over the terminal version and gives it
 back when you quit.
 
-**The editor comes to the front.** On KDE Plasma (Wayland), KWin's focus-stealing prevention stops an
+**The editor comes to the front.** Windows and macOS do this themselves. On KDE Plasma (Wayland), KWin's focus-stealing prevention stops an
 already running editor from raising itself when it is handed a file. cppgraph therefore asks KWin
 directly, over D-Bus, to activate the editor's window (preferring the window whose title has the file
 or project name), using a tiny temporary KWin script. It also passes an xdg-activation token
@@ -184,10 +223,11 @@ tools (describe a node, trace a path, insights, read source files read-only) and
 in your window to show you what it means. Code references like `Scene.h:42` open in your editor;
 names in backticks select the node.
 
-Setup: `sudo pacman -S python-anthropic` (the Anthropic SDK), then paste a key from
-console.anthropic.com → API keys into the panel (or `cppgraph assistant key`). The key is kept in
-the system keyring (Secret Service), or in a 0600 file if no keyring runs; `ANTHROPIC_API_KEY` and
-an `ant auth login` sign-in also work. The key never reaches the web page: the conversation runs
+Setup: install the Anthropic SDK (`pipx inject cppgraph anthropic`, `pip install anthropic`, or
+`sudo pacman -S python-anthropic`), then paste a key from console.anthropic.com → API keys into the
+panel (or `cppgraph assistant key`). The key is kept in the system's password store (Keychain on
+macOS, Credential Manager on Windows, Secret Service on Linux), or in a file only you can read if
+there is none; `ANTHROPIC_API_KEY` and an `ant auth login` sign-in also work. The key never reaches the web page: the conversation runs
 in cppgraph's Python process.
 
 <p align="center">
@@ -204,11 +244,11 @@ Limits (Claude ▸ Settings and Limits, Ctrl+Shift+L, or `cppgraph assistant lim
 | Tool steps | 12 per question | |
 | Model / effort | Opus 5.5 / medium | Sonnet 5.5, Haiku 5.5, Fable 5.2; low…max |
 
-Every request is logged to `~/.config/cppgraph/usage.jsonl` with its tokens and an estimated cost
+Every request is logged to `usage.jsonl` in the settings folder with its tokens and an estimated cost
 (list prices; the Anthropic Console is what bills). Settings ▸ Usage and `cppgraph assistant usage`
 show today, this month, the last 30 days and per model. For a hard cap enforced by Anthropic too,
 set a spend limit on the Console (Settings ▸ Limits). Conversations are saved per project in
-`~/.cache/cppgraph/chats/` and shared by the app and the terminal version; **New chat** forgets one.
+the cache folder and shared by the app and the terminal version; **New chat** forgets one.
 
 ### Claude Code (MCP)
 
@@ -230,3 +270,6 @@ into any chat.
 ```sh
 python3 -m unittest discover tests
 ```
+
+CI runs them on Linux, macOS and Windows (Python 3.10 and 3.13) and in Fedora, Debian, Arch, Alpine
+and openSUSE containers.

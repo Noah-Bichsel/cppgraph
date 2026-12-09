@@ -308,7 +308,7 @@ class TuiChat:
             blank()
             para("cppgraph talks to Claude with your own API key and bills your Anthropic account. "
                  "Create a key at console.anthropic.com → API keys, press a, paste it and press Enter. "
-                 "It is saved in your system keyring.", MUTED)
+                 "It is saved in your system’s password store.", MUTED)
             blank()
             para("Or run `cppgraph assistant key` in a shell. Limits: `cppgraph assistant limits`. "
                  "Defaults: $2 a day, $20 a month, $0.50 per question.", FAINT)

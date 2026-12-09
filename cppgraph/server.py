@@ -10,6 +10,8 @@ from __future__ import annotations
 import json
 import os
 import secrets
+import select
+import socket
 import shutil
 import subprocess
 import threading
@@ -130,6 +132,40 @@ class AppHost:
             return False
         self.remote.push({"action": "focus" if focus else "select", "id": nid, "view": view, "from": "chat"})
         return True
+
+
+_viewers_lock = threading.Lock()
+
+
+def _peer_closed(sock) -> bool:
+    """True once the browser has closed an event stream (it never sends anything on it)."""
+    try:
+        r, _, _ = select.select([sock], [], [], 0)
+        if not r:
+            return False
+        return sock.recv(1, socket.MSG_PEEK) == b""
+    except (OSError, ValueError):
+        return True
+
+
+def exit_when_closed(httpd, first_grace=120.0, grace=20.0):
+    """Stop the server once no window has been connected for a while (app launched without a console)."""
+    started = time.time()
+
+    def watch():
+        while not httpd.stopping:
+            time.sleep(2)
+            with _viewers_lock:
+                n = getattr(httpd, "viewers", 0)
+                seen = getattr(httpd, "viewer_seen", None)
+            if n:
+                continue
+            if (seen is None and time.time() - started > first_grace) or (seen and time.time() - seen > grace):
+                httpd.stopping = True
+                httpd.shutdown()
+                return
+
+    threading.Thread(target=watch, daemon=True, name="exit-when-closed").start()
 
 
 def make_handler(project: Project, token: str, hooks: Hooks | None = None, remote: Remote | None = None):
@@ -280,6 +316,18 @@ def make_handler(project: Project, token: str, hooks: Hooks | None = None, remot
             self.bad("not found", 404)
 
         def _events(self, q):
+            srv = self.server
+            with _viewers_lock:
+                srv.viewers = getattr(srv, "viewers", 0) + 1
+                srv.viewer_seen = time.time()
+            try:
+                self._event_loop(q)
+            finally:
+                with _viewers_lock:
+                    srv.viewers -= 1
+                    srv.viewer_seen = time.time()
+
+        def _event_loop(self, q):
             self.send_response(200)
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-store")
@@ -306,6 +354,8 @@ def make_handler(project: Project, token: str, hooks: Hooks | None = None, remot
                     self.wfile.write(f"data: {json.dumps(payload)}\n\n".encode())
                     self.wfile.flush()
                     last_sent = time.time()
+                if _peer_closed(self.connection):
+                    return
                 if time.time() - last_sent > 15:
                     self.wfile.write(b": ping\n\n")
                     self.wfile.flush()
@@ -445,29 +495,61 @@ def _editor_info():
             "available": system.available_editors()}
 
 
-def open_app_window(url: str) -> str:
-    """Open url as a chromeless browser app window (used with --browser)."""
-    preferred = []
+def _chromium_browsers() -> list[tuple[str, str]]:
+    """(name, executable) of Chromium-based browsers that can open an --app window, default browser first."""
+    found = []
+    if system.IS_WIN:
+        roots = [os.environ.get(v, "") for v in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA")]
+        rel = [("edge", "Microsoft\\Edge\\Application\\msedge.exe"), ("chrome", "Google\\Chrome\\Application\\chrome.exe"),
+               ("brave", "BraveSoftware\\Brave-Browser\\Application\\brave.exe"), ("vivaldi", "Vivaldi\\Application\\vivaldi.exe")]
+        for name, r in rel:
+            for root in roots:
+                p = os.path.join(root, r) if root else ""
+                if p and os.path.isfile(p):
+                    found.append((name, p))
+                    break
+        return found
+    if system.IS_MAC:
+        apps = [("chrome", "Google Chrome.app/Contents/MacOS/Google Chrome"), ("edge", "Microsoft Edge.app/Contents/MacOS/Microsoft Edge"),
+                ("brave", "Brave Browser.app/Contents/MacOS/Brave Browser"), ("chromium", "Chromium.app/Contents/MacOS/Chromium"),
+                ("vivaldi", "Vivaldi.app/Contents/MacOS/Vivaldi"), ("arc", "Arc.app/Contents/MacOS/Arc")]
+        for name, r in apps:
+            for root in ("/Applications", os.path.expanduser("~/Applications")):
+                p = os.path.join(root, r)
+                if os.path.isfile(p):
+                    found.append((name, p))
+                    break
+        return found
     try:
-        default = subprocess.run(["xdg-settings", "get", "default-web-browser"], capture_output=True, text=True, timeout=2).stdout.strip()
+        default = subprocess.run(["xdg-settings", "get", "default-web-browser"], capture_output=True, text=True,
+                                 timeout=2).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         default = ""
     names = ["chromium", "chromium-browser", "google-chrome-stable", "google-chrome", "brave", "brave-browser",
              "microsoft-edge-stable", "microsoft-edge", "vivaldi-stable", "thorium-browser"]
+    names.sort(key=lambda n: not (default and default.split(".")[0].startswith(n.split("-")[0])))
     for n in names:
-        if default and default.split(".")[0].startswith(n.split("-")[0]):
-            preferred.insert(0, n)
-        else:
-            preferred.append(n)
-    for n in preferred:
         exe = shutil.which(n)
         if exe:
-            try:
-                subprocess.Popen([exe, f"--app={url}", "--new-window"], stdin=subprocess.DEVNULL,
-                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-                return f"{n} app window"
-            except OSError:
-                continue
+            found.append((n, exe))
+    if not found:  # Flatpak installs
+        for app, name in (("com.google.Chrome", "chrome"), ("org.chromium.Chromium", "chromium"),
+                          ("com.brave.Browser", "brave"), ("com.microsoft.Edge", "edge")):
+            for base in ("/var/lib/flatpak/exports/bin", os.path.expanduser("~/.local/share/flatpak/exports/bin")):
+                p = os.path.join(base, app)
+                if os.path.isfile(p):
+                    found.append((name, p))
+    return found
+
+
+def open_app_window(url: str) -> str:
+    """Open url as a chromeless browser app window, or in the default browser."""
+    for name, exe in _chromium_browsers():
+        try:
+            system._spawn([exe, f"--app={url}", "--new-window"])
+            return f"{name} app window"
+        except OSError:
+            continue
     webbrowser.open(url)
     return "default browser"
 

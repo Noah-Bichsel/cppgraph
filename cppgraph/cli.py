@@ -19,7 +19,7 @@ import sys
 import textwrap
 import time
 
-from . import __version__, graph
+from . import __version__, graph, system
 from .project import Project, Watcher
 
 COMMANDS = ("app", "tui", "print", "insights", "json", "serve", "install", "uninstall", "mcp", "claude", "assistant")
@@ -182,7 +182,7 @@ def cmd_app(args):
         path = os.path.abspath(os.path.expanduser(path))
         if not os.path.exists(path):
             raise SystemExit(f"cppgraph: {path} does not exist")
-    if not args.browser:
+    if not args.browser and not (system.IS_WIN or system.IS_MAC):  # the GTK window is Linux/BSD only
         try:
             from . import desktop
 
@@ -193,18 +193,18 @@ def cmd_app(args):
         except (ImportError, ValueError) as exc:
             print(f"cppgraph: the native window needs GTK 3 and WebKit2GTK ({exc}); using the browser instead", file=sys.stderr)
     args.path = path or "."
-    return cmd_serve(args, open_window=True)
+    return cmd_serve(args, open_window=True, auto_exit=True)
 
 
-def cmd_serve(args, open_window=False):
-    from .server import serve
+def cmd_serve(args, open_window=False, auto_exit=False):
+    from .server import exit_when_closed, serve
 
     project = make_project(args)
     watcher = Watcher(project)
     watcher.start()
     httpd, url, how = serve(project, host=args.host, port=args.port, open_window=open_window, app_mode=not getattr(args, "tab", False))
     s = project.model.stats
-    tty = sys.stdout.isatty()
+    tty = bool(sys.stdout) and sys.stdout.isatty()
     b = (lambda x: f"\x1b[1m{x}\x1b[0m") if tty else (lambda x: x)
     g = (lambda x: f"\x1b[32m{x}\x1b[0m") if tty else (lambda x: x)
     m = (lambda x: f"\x1b[2m{x}\x1b[0m") if tty else (lambda x: x)
@@ -214,7 +214,9 @@ def cmd_serve(args, open_window=False):
     print(f"  {g('●')} watching for changes: saves and rebuilds update the graph live")
     if not project.model.has_compile_db:
         print(m("  no compile_commands.json found; include paths are guessed (configure with -DCMAKE_EXPORT_COMPILE_COMMANDS=ON)"))
-    print(m("  Ctrl+C to stop"))
+    print(m("  Ctrl+C to stop" + (" (it also stops by itself once the window is closed)" if auto_exit and how else "")))
+    if auto_exit and how:
+        exit_when_closed(httpd)
     try:
         httpd.serve_forever(poll_interval=0.3)
     except KeyboardInterrupt:
@@ -409,11 +411,24 @@ def cmd_claude(args):
     return claude.link(remove=args.remove, scope=args.scope)
 
 
+def _setup_console():
+    """Windows: UTF-8 output and ANSI colours in the console."""
+    if not system.IS_WIN:
+        return
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass
+    system.enable_vt()
+
+
 def main(argv=None):
+    _setup_console()
     argv = list(sys.argv[1:] if argv is None else argv)
     if not argv or (argv[0] not in COMMANDS and argv[0] not in ("-h", "--help", "--version")):
         # The terminal version by default; piped into another program, print the graph instead.
-        argv.insert(0, "tui" if sys.stdin.isatty() and sys.stdout.isatty() else "print")
+        argv.insert(0, "tui" if sys.stdin and sys.stdout and sys.stdin.isatty() and sys.stdout.isatty() else "print")
     if argv[0] == "assistant":
         from . import assistant
 

@@ -473,11 +473,9 @@ def serve(project_path: str | None = None) -> int:
 
 
 def mcp_command() -> list[str]:
-    here = os.path.dirname(os.path.abspath(__file__))
-    launcher = os.path.join(os.path.dirname(here), "cppgraph-run")
-    if os.path.isfile(launcher) and os.access(launcher, os.X_OK):
-        return [launcher, "mcp"]
-    return [sys.executable, "-m", "cppgraph", "mcp"]
+    from . import system
+
+    return system.run_argv() + ["mcp"]
 
 
 def link(remove=False, scope="user") -> int:
