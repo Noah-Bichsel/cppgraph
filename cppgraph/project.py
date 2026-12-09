@@ -905,7 +905,8 @@ def build_model(project: Project, changed_files: list[str]) -> Model:
             fl = set(flags)
             if inc.conditional:
                 fl.add("conditional")
-            ref = (rel, inc.line, f"#include {'<' if inc.angled else '\"'}{inc.spec}{'>' if inc.angled else '\"'}")
+            open_q, close_q = ("<", ">") if inc.angled else ('"', '"')
+            ref = (rel, inc.line, f"#include {open_q}{inc.spec}{close_q}")
             if kind == "file":
                 if value == rel:
                     continue
