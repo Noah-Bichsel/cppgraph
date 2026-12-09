@@ -1,0 +1,115 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>cppgraph</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230f131b'/%3E%3Cpath d='M16 8 9 22M16 8l7 14M9 22h14' stroke='%236ea8fe' stroke-width='2' fill='none'/%3E%3Ccircle cx='16' cy='8' r='3.2' fill='%237ee787'/%3E%3Ccircle cx='9' cy='22' r='3.2' fill='%23f2b45a'/%3E%3Ccircle cx='23' cy='22' r='3.2' fill='%23c297ff'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <svg viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M16 8 9 22M16 8l7 14M9 22h14" stroke="#6ea8fe" stroke-width="2" fill="none"/>
+        <circle cx="16" cy="8" r="3.4" fill="#7ee787"/>
+        <circle cx="9" cy="22" r="3.4" fill="#f2b45a"/>
+        <circle cx="23" cy="22" r="3.4" fill="#c297ff"/>
+      </svg>
+      <span class="name">cppgraph</span>
+      <span class="project" id="project-name">…</span>
+    </div>
+    <nav class="views" id="views"></nav>
+    <div class="seg style-switch" id="style-switch" title="Graph look or terminal look (T)">
+      <button data-style="graph"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="3.5" r="2"/><circle cx="3.5" cy="12.5" r="2"/><circle cx="12.5" cy="12.5" r="2"/><path d="M7 5.3 4.5 10.7M9 5.3l2.5 5.4"/></svg>Graph</button>
+      <button data-style="term"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="m4.5 6.5 2 1.8-2 1.8M8.5 10.5h3"/></svg>Terminal</button>
+    </div>
+    <div class="search">
+      <svg class="icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="7" cy="7" r="4.8"/><path d="m10.6 10.6 3.4 3.4" stroke-linecap="round"/></svg>
+      <input id="search" type="text" placeholder="Search files, classes, modules…" autocomplete="off" spellcheck="false">
+      <kbd>/</kbd>
+      <div class="dropdown" id="search-results" hidden></div>
+    </div>
+    <div class="spacer"></div>
+    <div class="live" id="live" title="Watching the project for changes. Click to rescan now.">
+      <span class="dot"></span><span id="live-text">Connecting…</span>
+    </div>
+    <button class="claude-btn" id="claude-btn" title="Ask Claude about your project (Ctrl+L)">
+      <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 0.8l1.5 4.6 4.7 1.4-4.7 1.5L8 13l-1.5-4.7L1.8 6.8l4.7-1.4z"/><path d="M13 10.5l.6 1.8 1.8.6-1.8.6-.6 1.8-.6-1.8-1.8-.6 1.8-.6z" opacity=".7"/></svg><span>Claude</span>
+    </button>
+    <button class="icon-btn" id="term-btn" title="Open the terminal version in a terminal window (Shift+T)">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="m4.5 6.5 2 1.8-2 1.8M8.5 10.5h3"/><path d="M11 1.5h3.5V5M14.5 1.5 10.5 5.5" stroke-width="1.3"/></svg>
+    </button>
+    <button class="icon-btn" id="theme-btn" title="Toggle light / dark">
+      <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Zm0 1.6v9.8a4.9 4.9 0 0 1 0-9.8Z"/></svg>
+    </button>
+  </header>
+
+  <main>
+    <aside class="left">
+      <section>
+        <h3>Connections</h3>
+        <div id="legend"></div>
+      </section>
+      <section>
+        <h3>Show</h3>
+        <div id="toggles"></div>
+      </section>
+      <section>
+        <h3>Groups <span class="n" id="group-count"></span></h3>
+        <div class="groups" id="groups"></div>
+      </section>
+      <section>
+        <h3>Insights <span class="n" id="insight-count"></span></h3>
+        <div id="insights"></div>
+      </section>
+    </aside>
+
+    <div class="stage" id="stage">
+      <div class="grid-bg"></div>
+      <canvas id="term"></canvas>
+      <svg id="svg">
+        <defs id="defs"></defs>
+        <g id="viewport">
+          <g id="edges"></g>
+          <g id="labels"></g>
+          <g id="nodes"></g>
+        </g>
+      </svg>
+      <div class="focus-bar" id="focus-bar" hidden>
+        <span>Focus</span><b id="focus-name"></b>
+        <div class="seg" id="focus-dir">
+          <button data-dir="both">Both</button>
+          <button data-dir="out" title="What it depends on">Depends on</button>
+          <button data-dir="in" title="What depends on it">Dependents</button>
+        </div>
+        <div class="stepper" title="How many steps away to show">
+          <button id="depth-minus">−</button><span id="depth">1</span><button id="depth-plus">+</button>
+        </div>
+        <button class="close-btn" id="focus-close" title="Exit focus (Esc)">✕</button>
+      </div>
+      <div class="toolbar">
+        <button class="icon-btn" id="zoom-in" title="Zoom in (+)"><svg viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.8" fill="none"><path d="M8 3v10M3 8h10" stroke-linecap="round"/></svg></button>
+        <button class="icon-btn" id="zoom-out" title="Zoom out (−)"><svg viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.8" fill="none"><path d="M3 8h10" stroke-linecap="round"/></svg></button>
+        <button class="icon-btn" id="zoom-fit" title="Fit to screen (F)"><svg viewBox="0 0 16 16" stroke="currentColor" stroke-width="1.6" fill="none"><path d="M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10" stroke-linecap="round"/></svg></button>
+      </div>
+      <canvas id="minimap"></canvas>
+      <div class="hint-bar"><span>Scroll to zoom · drag to pan</span><span>Double-click: focus</span><span><kbd>Ctrl</kbd>+right-click: open in editor</span><span><kbd>?</kbd> shortcuts</span></div>
+      <div class="tooltip" id="tooltip"></div>
+      <div class="toast" id="toast"></div>
+      <div class="empty" id="empty" hidden><div><div class="big">Nothing to show</div><div>All connection kinds in this view are hidden, or the filters exclude everything.</div></div></div>
+    </div>
+
+    <aside class="right" id="details"></aside>
+    <aside class="chat" id="chat"></aside>
+  </main>
+
+  <div class="ctx" id="ctx" role="menu"></div>
+  <div class="modal" id="modal" hidden><div class="modal-card" id="modal-card"></div></div>
+
+  <script>window.CPPGRAPH_TOKEN = "{{TOKEN}}"; window.CPPGRAPH_DESKTOP = {{DESKTOP}};</script>
+  <script src="/term.js"></script>
+  <script src="/app.js"></script>
+  <script src="/chat.js"></script>
+</body>
+</html>

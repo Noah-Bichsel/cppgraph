@@ -1,0 +1,21 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+venv/
+
+# Local settings and secrets (cppgraph keeps its own in ~/.config/cppgraph, never here)
+.env
+.env.*
+*.key
+anthropic-key
+usage.jsonl
+
+# Editors and OS
+.idea/
+.vscode/
+*.swp
+.DS_Store

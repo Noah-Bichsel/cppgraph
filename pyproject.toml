@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cppgraph"
+version = "1.0.0"
+description = "See how a C++ project is connected: includes, inheritance, forward declarations, ownership. Web app + terminal UI, updates live."
+requires-python = ">=3.10"
+dependencies = []
+
+[project.scripts]
+cppgraph = "cppgraph.cli:main"
+
+[tool.setuptools]
+packages = ["cppgraph"]
+
+[tool.setuptools.package-data]
+cppgraph = ["web/*"]
